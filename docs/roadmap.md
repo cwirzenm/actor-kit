@@ -1,6 +1,6 @@
 # Roadmap - actor-kit v0.1.0
 
-**Status**: Four modules built and tested; publishing next
+**Status**: v0.1.0 released
 
 ---
 
@@ -8,7 +8,7 @@
 
 ### p0 - Must have
 
-- [ ] Publish v0.1.0: a public GitHub repo, a pull request, then tag `v0.1.0` on `main`
+*None*
 
 ### p1 - Should have
 
@@ -40,8 +40,11 @@
 
 *Finished items move here, newest first*
 
+- [x] Publish v0.1.0: a public GitHub repo, a pull request, then tag `v0.1.0` on `main`
+  *(PR #1, 2026-11-30)*
+
 - [x] Build `actors`, `llm`, `billing` and `testing` with their tests; coverage floor 100%
-  *(branch: feat/core-modules, 2026-11-30)*
+  *(PR #1, 2026-11-30)*
 
 <!--
 - [x] Task name *(PR #12, 2026-01-31)*
