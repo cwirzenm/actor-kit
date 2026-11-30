@@ -15,7 +15,11 @@ DECIDE_MODEL = 'gpt-6-luna'  # the only model Decisions supports
 
 @functools.cache
 def _client() -> AsyncOpenAI:
-    """Build one client on first use. It reads `OPENAI_API_KEY` from the environment."""
+    """Build one client on first use. It reads `OPENAI_API_KEY` from the environment.
+
+    The client's connections belong to the event loop that first uses it, as in an Actor run's
+    one loop. Code that starts a second loop in the same process calls `_client.cache_clear()`.
+    """
     return AsyncOpenAI()
 
 
@@ -23,15 +27,18 @@ async def generate(prompt: str, schema: dict) -> dict:
     """Return the answer to `prompt` as a dict that matches the strict JSON `schema`.
 
     The caller writes the schema in strict form. Raises `RuntimeError` when the model
-    refuses or the response is incomplete.
+    refuses or the response does not complete.
     """
     response = await _client().responses.create(
         model=GENERATE_MODEL,
         input=prompt,
         text={'format': {'type': 'json_schema', 'name': 'result', 'strict': True, 'schema': schema}},
     )
-    if response.status == 'incomplete':
-        raise RuntimeError(f'Incomplete response: {response.incomplete_details.reason}')
+    if response.status != 'completed':
+        reason = (response.incomplete_details and response.incomplete_details.reason) or (
+            response.error and response.error.message
+        )
+        raise RuntimeError(f'Response {response.status}: {reason or "no reason given"}')
     for item in response.output:
         for content in item.content if item.type == 'message' else []:
             if content.type == 'refusal':

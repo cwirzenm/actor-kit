@@ -15,6 +15,11 @@ the names: `FakeLLM` replaces the module's attributes, and an imported name esca
 An Actor pins one tagged release as a uv git dependency:
 
 ```toml
+[project]
+dependencies = ["actor-kit"]
+
 [tool.uv.sources]
-actor-kit = { git = "https://github.com/<owner>/actor-kit", tag = "v0.1.0" }
+actor-kit = { git = "https://github.com/cwirzenm/actor-kit", tag = "v0.1.0" }
 ```
+
+`uv add git+https://github.com/cwirzenm/actor-kit --tag v0.1.0` writes both entries.

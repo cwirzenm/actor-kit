@@ -41,7 +41,9 @@ def openai_server(monkeypatch):
             return httpx2.Response(200, json=body)
 
         http_client = httpx2.AsyncClient(transport=httpx2.MockTransport(handle))
-        client = AsyncOpenAI(api_key='test-key', max_retries=0, http_client=http_client)
+        client = AsyncOpenAI(
+            api_key='test-key', base_url='https://api.openai.test/v1', max_retries=0, http_client=http_client
+        )
         monkeypatch.setattr(llm, '_client', lambda: client)
         return requests
 
@@ -92,19 +94,30 @@ async def test_generate_refusal_raises(openai_server):
         await llm.generate('Name the themes.', SCHEMA)
 
 
-async def test_generate_incomplete_response_raises(openai_server):
+@pytest.mark.parametrize(
+    ('fields', 'message_text'),
+    [
+        (
+            {'status': 'incomplete', 'incomplete_details': {'reason': 'max_output_tokens'}},
+            'Response incomplete: max_output_tokens',
+        ),
+        (
+            {'status': 'failed', 'error': {'code': 'server_error', 'message': 'The model failed.'}},
+            'Response failed: The model failed.',
+        ),
+        ({'status': 'incomplete'}, 'Response incomplete: no reason given'),
+    ],
+    ids=['incomplete', 'failed', 'no-reason'],
+)
+async def test_generate_unfinished_response_raises(openai_server, fields, message_text):
     openai_server(
-        {
-            'id': 'resp_1',
-            'object': 'response',
-            'status': 'incomplete',
-            'incomplete_details': {'reason': 'max_output_tokens'},
-            'output': [message(output_text('{"themes": ["pri'))],
-        }
+        {'id': 'resp_1', 'object': 'response', 'output': [message(output_text('{"themes": ["pri'))], **fields}
     )
 
-    with pytest.raises(RuntimeError, match='^Incomplete response: max_output_tokens$'):
+    with pytest.raises(RuntimeError) as raised:
         await llm.generate('Name the themes.', SCHEMA)
+
+    assert str(raised.value) == message_text
 
 
 DECISION = {

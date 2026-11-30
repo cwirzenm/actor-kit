@@ -17,8 +17,8 @@ def not_found() -> ApifyApiError:
     return ApifyApiError(response, 1)
 
 
-def succeeded(run_id: str, dataset_id: str) -> SimpleNamespace:
-    return SimpleNamespace(id=run_id, status='SUCCEEDED', default_dataset_id=dataset_id)
+def ended(status: str, run_id: str, dataset_id: str) -> SimpleNamespace:
+    return SimpleNamespace(id=run_id, status=status, default_dataset_id=dataset_id)
 
 
 class FakeApify:
@@ -29,8 +29,8 @@ class FakeApify:
         self.datasets = datasets  # dataset ID -> items
         self.calls = []
 
-    async def call(self, actor_id, run_input):
-        self.calls.append((actor_id, run_input))
+    async def call(self, actor_id, run_input, *, timeout):
+        self.calls.append((actor_id, run_input, timeout))
         outcome = self.outcomes[actor_id]
         if isinstance(outcome, Exception):
             raise outcome
@@ -45,6 +45,9 @@ class FakeApify:
 
         return SimpleNamespace(iterate_items=iterate_items)
 
+    def actor_ids(self) -> list[str]:
+        return [actor_id for actor_id, _, _ in self.calls]
+
 
 @pytest.fixture
 def fake_apify(monkeypatch):
@@ -58,81 +61,93 @@ def fake_apify(monkeypatch):
 
 
 async def test_run_one_actor_returns_its_items_and_passes_the_input(fake_apify):
-    fake = fake_apify({'a/scraper': succeeded('r1', 'd1')}, {'d1': ITEMS})
+    fake = fake_apify({'a/scraper': ended('SUCCEEDED', 'r1', 'd1')}, {'d1': ITEMS})
 
     items = await actors.run('a/scraper', {'startUrls': ['https://example.com'], 'max': 5})
 
     assert items == ITEMS
-    assert fake.calls == [('a/scraper', {'startUrls': ['https://example.com'], 'max': 5})]
+    assert fake.calls == [('a/scraper', {'startUrls': ['https://example.com'], 'max': 5}, 'inherit')]
 
 
 @pytest.mark.parametrize(
     ('first_outcome', 'first_datasets'),
     [
-        (SimpleNamespace(id='r1', status='FAILED', default_dataset_id='d1'), {'d1': ITEMS}),
-        (succeeded('r1', 'd1'), {'d1': []}),
+        (ended('FAILED', 'r1', 'd1'), {'d1': []}),
+        (ended('SUCCEEDED', 'r1', 'd1'), {'d1': []}),
         (not_found(), {}),
     ],
     ids=['run-failed', 'empty-dataset', 'api-error'],
 )
 async def test_run_failure_moves_to_the_next_actor(fake_apify, first_outcome, first_datasets):
     fake = fake_apify(
-        {'a/first': first_outcome, 'b/second': succeeded('r2', 'd2')},
+        {'a/first': first_outcome, 'b/second': ended('SUCCEEDED', 'r2', 'd2')},
         {**first_datasets, 'd2': ITEMS},
     )
 
     items = await actors.run(['a/first', 'b/second'], {'max': 5})
 
     assert items == ITEMS
-    assert [actor_id for actor_id, _ in fake.calls] == ['a/first', 'b/second']
+    assert fake.actor_ids() == ['a/first', 'b/second']
 
 
-async def test_run_first_success_does_not_start_the_fallback(fake_apify):
+@pytest.mark.parametrize('status', ['SUCCEEDED', 'TIMED-OUT', 'FAILED', 'ABORTED'])
+async def test_run_items_stop_the_fallback_whatever_the_status(fake_apify, status):
     fake = fake_apify(
-        {'a/first': succeeded('r1', 'd1'), 'b/second': succeeded('r2', 'd2')},
+        {'a/first': ended(status, 'r1', 'd1'), 'b/second': ended('SUCCEEDED', 'r2', 'd2')},
         {'d1': ITEMS, 'd2': [{'review': 'other'}]},
     )
 
     items = await actors.run(['a/first', 'b/second'], {'max': 5})
 
     assert items == ITEMS
-    assert [actor_id for actor_id, _ in fake.calls] == ['a/first']
+    assert fake.actor_ids() == ['a/first']
 
 
 async def test_run_callable_input_builds_one_input_per_actor(fake_apify):
     fake = fake_apify(
-        {'a/first': succeeded('r1', 'd1'), 'b/second': succeeded('r2', 'd2')},
+        {'a/first': ended('SUCCEEDED', 'r1', 'd1'), 'b/second': ended('SUCCEEDED', 'r2', 'd2')},
         {'d1': [], 'd2': ITEMS},
     )
 
     await actors.run(['a/first', 'b/second'], lambda actor_id: {'source': actor_id})
 
-    assert fake.calls == [('a/first', {'source': 'a/first'}), ('b/second', {'source': 'b/second'})]
+    assert fake.calls == [
+        ('a/first', {'source': 'a/first'}, 'inherit'),
+        ('b/second', {'source': 'b/second'}, 'inherit'),
+    ]
 
 
 async def test_run_every_actor_fails_raises_with_each_reason(fake_apify):
     fake_apify(
         {
-            'a/first': SimpleNamespace(id='r1', status='TIMED-OUT', default_dataset_id='d1'),
-            'b/second': succeeded('r2', 'd2'),
+            'a/first': ended('TIMED-OUT', 'r1', 'd1'),
+            'b/second': ended('SUCCEEDED', 'r2', 'd2'),
             'c/third': not_found(),
         },
-        {'d1': ITEMS, 'd2': []},
+        {'d1': [], 'd2': []},
     )
 
     with pytest.raises(RuntimeError) as raised:
         await actors.run(['a/first', 'b/second', 'c/third'], {'max': 5})
 
     assert str(raised.value) == (
-        'Every Actor failed. a/first: run r1 ended TIMED-OUT; b/second: run r2 returned no items; '
-        'c/third: API error: Actor was not found'
+        'Every Actor failed. a/first: run r1 ended TIMED-OUT with no items; '
+        'b/second: run r2 ended SUCCEEDED with no items; c/third: API error: Actor was not found'
     )
 
 
+async def test_run_no_actor_ids_raises():
+    with pytest.raises(ValueError, match='^No Actor IDs given$'):
+        await actors.run([], {'max': 5})
+
+
 async def test_run_other_error_propagates_without_trying_the_fallback(fake_apify):
-    fake = fake_apify({'a/first': ValueError('bad input'), 'b/second': succeeded('r2', 'd2')}, {'d2': ITEMS})
+    fake = fake_apify(
+        {'a/first': ValueError('bad input'), 'b/second': ended('SUCCEEDED', 'r2', 'd2')},
+        {'d2': ITEMS},
+    )
 
     with pytest.raises(ValueError, match='^bad input$'):
         await actors.run(['a/first', 'b/second'], {'max': 5})
 
-    assert [actor_id for actor_id, _ in fake.calls] == ['a/first']
+    assert fake.actor_ids() == ['a/first']
