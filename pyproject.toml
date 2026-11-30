@@ -7,7 +7,10 @@ authors = [
     { name = "cwirzenm", email = "83652971+cwirzenm@users.noreply.github.com" }
 ]
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "apify>=4.3.0",
+    "openai>=3.60.0",
+]
 
 [build-system]
 requires = ["uv_build>=0.11.8,<0.12.0"]

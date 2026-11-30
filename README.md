@@ -9,6 +9,9 @@ Shared helpers for Apify Actors written in Python. Four modules:
 | `billing` | `is_paying` and `charge` for pay-per-event Actors |
 | `testing` | `FakeLLM` for an Actor's tests |
 
+Call the LLM through the module, as `llm.generate(...)` and `llm.decide(...)`. Do not import
+the names: `FakeLLM` replaces the module's attributes, and an imported name escapes it.
+
 An Actor pins one tagged release as a uv git dependency:
 
 ```toml
