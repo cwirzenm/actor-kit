@@ -4,7 +4,7 @@ Shared helpers for Apify Actors written in Python. Four modules:
 
 | Module | What it does |
 |---|---|
-| `actors` | Runs another Actor, with fallbacks |
+| `actors` | Runs another Actor and returns its dataset items |
 | `llm` | `generate` and `decide` over OpenAI |
 | `billing` | `is_paying` and `charge` for pay-per-event Actors |
 | `testing` | `FakeLLM` for an Actor's tests |
