@@ -61,17 +61,24 @@ async def test_run_succeeded_with_no_items_returns_an_empty_list(fake_apify):
     assert await actors.run('a/scraper', INPUT) == []
 
 
-@pytest.mark.parametrize('status', ['TIMED-OUT', 'FAILED', 'ABORTED'])
-async def test_run_ended_early_keeps_its_items(fake_apify, status):
+EARLY_ENDS = ['TIMED-OUT', 'FAILED', 'ABORTED']
+
+
+@pytest.mark.parametrize('status', EARLY_ENDS)
+async def test_run_ended_early_keeps_its_items_and_warns(fake_apify, caplog, status):
     fake_apify(status, ITEMS)
 
     assert await actors.run('a/scraper', INPUT) == ITEMS
+    assert [r.getMessage() for r in caplog.records if r.levelname == 'WARNING'] == [
+        f'a/scraper run r1 ended {status}; keeping its 2 items'
+    ]
 
 
-async def test_run_ended_early_with_no_items_raises(fake_apify):
-    fake_apify('TIMED-OUT')
+@pytest.mark.parametrize('status', EARLY_ENDS)
+async def test_run_ended_early_with_no_items_raises(fake_apify, status):
+    fake_apify(status)
 
-    with pytest.raises(RuntimeError, match='^a/scraper run r1 ended TIMED-OUT with no items$'):
+    with pytest.raises(RuntimeError, match=f'^a/scraper run r1 ended {status} with no items$'):
         await actors.run('a/scraper', INPUT)
 
 

@@ -3,6 +3,8 @@ from types import SimpleNamespace
 
 import pytest
 from apify import Actor
+from crawlee import service_locator
+from crawlee._service_locator import ServiceLocator
 
 from actor_kit import billing
 
@@ -17,11 +19,24 @@ def test_is_paying_true_only_for_one(monkeypatch, value, expected):
     assert billing.is_paying() is expected
 
 
+@pytest.fixture
+def fresh_sdk_globals(monkeypatch):
+    """Give one Actor run fresh SDK globals, and restore the old ones after the test.
+
+    The SDK keeps its configuration, storage client and current Actor in process-wide globals,
+    which an Actor run sets once. The SDK has no public reset, so this patches the private fields.
+    """
+    for name in ('_configuration', '_event_manager', '_storage_client'):
+        monkeypatch.setattr(service_locator, name, None)
+    monkeypatch.setattr(ServiceLocator, 'global_storage_instance_manager', None)
+    monkeypatch.setattr(Actor, '__wrapped__', Actor.__wrapped__)
+
+
 @pytest.mark.anyio
+@pytest.mark.usefixtures('fresh_sdk_globals')
 async def test_charge_keeps_what_fits_and_never_charges_past_the_limit(monkeypatch, tmp_path):
     # A local run with the SDK's real charging manager. In its test mode every event costs $1 and
-    # nothing is billed. The SDK keeps its configuration for the whole process, so this is the
-    # only test that starts an Actor run.
+    # nothing is billed.
     monkeypatch.delenv('APIFY_IS_AT_HOME', raising=False)
     monkeypatch.setenv('CRAWLEE_STORAGE_DIR', str(tmp_path))
     monkeypatch.setenv('ACTOR_TEST_PAY_PER_EVENT', 'true')
