@@ -13,9 +13,9 @@ ITEMS = [{'review': 'Fast setup'}, {'review': 'Slow support'}]
 
 def not_found(actor_id: str) -> ApifyApiError:
     """Return the error the client raises when it starts an Actor that does not exist."""
-    body = {'error': {'type': 'record-not-found', 'message': 'Actor was not found'}}
+    body = {'error': {'type': 'record-not-found', 'message': 'Actor with this name was not found'}}
     response = SimpleNamespace(status_code=404, text='not found', json=lambda: body)
-    url = f'https://api.apify.com/v2/acts/{actor_id.replace("/", "~")}/runs'
+    url = f'https://api.apify.com/v2/actors/{actor_id.replace("/", "~")}/runs'
     return ApifyApiError(response, 1, method='POST', url=url)
 
 
@@ -135,7 +135,7 @@ async def test_run_every_actor_fails_raises_with_each_reason(fake_apify):
     assert str(raised.value) == (
         'Every Actor failed. a/first: run r1 ended TIMED-OUT with no items; '
         'b/second: run r2 ended SUCCEEDED with no items; '
-        'c/third: API error: POST /v2/acts/c~third/runs: Actor was not found'
+        'c/third: API error: POST /v2/actors/c~third/runs: Actor with this name was not found'
     )
 
 
