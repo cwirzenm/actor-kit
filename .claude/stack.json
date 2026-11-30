@@ -1,0 +1,7 @@
+{
+  "stack": "python",
+  "format": "uv run ruff format . && uv run ruff check --fix .",
+  "lint": "uv run ruff format --check . && uv run ruff check .",
+  "test": "uv run pytest -q",
+  "coverage": "uv run pytest -q --cov=actor_kit --cov-branch --cov-report=term-missing"
+}
