@@ -28,23 +28,40 @@ async def test_fake_llm_answers_through_the_llm_module(monkeypatch):
     ]
 
 
+async def drop_failures(call):
+    """Await `call` the way the Actor's Tag step does: an exception drops the review."""
+    try:
+        return await call
+    except Exception:  # noqa: BLE001 - the Tag step drops a review on any error
+        return 'dropped'
+
+
 @pytest.mark.parametrize('answers', [[], [{'type': 'refusal'}, {'type': 'refusal'}]], ids=['too-few', 'too-many'])
-async def test_fake_llm_wrong_answer_count_raises(monkeypatch, answers):
+async def test_fake_llm_wrong_answer_count_fails_the_test(monkeypatch, answers):
     FakeLLM(on_decide=lambda input, questions: answers).install(monkeypatch)
 
-    with pytest.raises(AssertionError, match=f'^on_decide returned {len(answers)} answers for 1 questions$'):
-        await llm.decide('slow support', QUESTIONS)
+    with pytest.raises(pytest.fail.Exception, match=f'^on_decide returned {len(answers)} answers for 1 questions$'):
+        await drop_failures(llm.decide('slow support', QUESTIONS))
 
 
-async def test_fake_llm_call_without_a_function_raises(monkeypatch):
-    FakeLLM(on_decide=lambda input, questions: []).install(monkeypatch)
+@pytest.mark.parametrize(
+    ('fake', 'call', 'message'),
+    [
+        (
+            FakeLLM(on_decide=lambda input, questions: []),
+            lambda: llm.generate('pricing', {'type': 'object'}),
+            '^llm.generate was called, but the test gave no on_generate$',
+        ),
+        (
+            FakeLLM(on_generate=lambda prompt, schema: {}),
+            lambda: llm.decide('slow support', QUESTIONS),
+            '^llm.decide was called, but the test gave no on_decide$',
+        ),
+    ],
+    ids=['generate', 'decide'],
+)
+async def test_fake_llm_call_without_a_function_fails_the_test(monkeypatch, fake, call, message):
+    fake.install(monkeypatch)
 
-    with pytest.raises(AssertionError, match='^llm.generate was called, but the test gave no on_generate$'):
-        await llm.generate('pricing', {'type': 'object'})
-
-
-async def test_fake_llm_decide_without_a_function_raises(monkeypatch):
-    FakeLLM(on_generate=lambda prompt, schema: {}).install(monkeypatch)
-
-    with pytest.raises(AssertionError, match='^llm.decide was called, but the test gave no on_decide$'):
-        await llm.decide('slow support', QUESTIONS)
+    with pytest.raises(pytest.fail.Exception, match=message):
+        await drop_failures(call())

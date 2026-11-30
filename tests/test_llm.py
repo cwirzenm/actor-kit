@@ -17,7 +17,12 @@ SCHEMA = {
 
 QUESTIONS = [
     {'type': 'predicate', 'name': 'is_complaint', 'instructions': 'Is the review a complaint?'},
-    {'type': 'choice', 'name': 'theme', 'instructions': 'Which theme fits?', 'choices': [{'value': 'pricing'}]},
+    {
+        'type': 'choice',
+        'name': 'theme',
+        'instructions': 'Which theme fits?',
+        'choices': [{'value': 'pricing'}, {'value': 'support'}],
+    },
 ]
 
 

@@ -1,5 +1,7 @@
 """Test helpers for Actors that use actor_kit."""
 
+import pytest
+
 from actor_kit import llm
 
 
@@ -8,7 +10,9 @@ class FakeLLM:
 
     `on_generate(prompt, schema)` returns a dict. `on_decide(input, questions)` returns one
     answer per question. The functions answer from their arguments, so concurrent calls may
-    arrive in any order. A call the test did not supply a function for fails the test.
+    arrive in any order. A call the test did not supply a function for fails the test. The
+    failure is `pytest.fail`, which `except Exception` does not catch, so code that drops a
+    failed call still lets it reach the test.
     """
 
     def __init__(self, on_generate=None, on_decide=None):
@@ -22,13 +26,13 @@ class FakeLLM:
 
     async def _generate(self, prompt: str, schema: dict) -> dict:
         if self.on_generate is None:
-            raise AssertionError('llm.generate was called, but the test gave no on_generate')
+            pytest.fail('llm.generate was called, but the test gave no on_generate')
         return self.on_generate(prompt, schema)
 
     async def _decide(self, input: str | dict, questions: list[dict]) -> list[dict]:
         if self.on_decide is None:
-            raise AssertionError('llm.decide was called, but the test gave no on_decide')
+            pytest.fail('llm.decide was called, but the test gave no on_decide')
         answers = self.on_decide(input, questions)
         if len(answers) != len(questions):
-            raise AssertionError(f'on_decide returned {len(answers)} answers for {len(questions)} questions')
+            pytest.fail(f'on_decide returned {len(answers)} answers for {len(questions)} questions')
         return answers

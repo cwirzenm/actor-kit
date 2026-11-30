@@ -11,10 +11,14 @@ def is_paying() -> bool:
 
 
 async def charge(event: str, count: int = 1) -> int:
-    """Charge `count` events and return how many the user may keep.
+    """Charge up to `count` events and return how many the user may keep.
 
-    Fewer than `count` means the user's maximum charge is reached, and the caller stops. A run
-    that does not use pay-per-event pricing, such as a local run, charges nothing and keeps all.
+    It charges only the events that fit under the user's maximum charge. Asked for more, the SDK
+    would charge one event past the maximum so that the platform aborts the run. Fewer than
+    `count` means the maximum is reached, and the caller stops. A run that does not use
+    pay-per-event pricing, such as a local run, has no maximum, charges nothing and keeps all.
     """
-    result = await Actor.charge(event, count=count)
-    return result.charged_count if result.event_charge_limit_reached else count
+    fits = Actor.get_charging_manager().calculate_max_event_charge_count_within_limit(event)
+    keep = count if fits is None else min(count, fits)
+    await Actor.charge(event, count=keep)
+    return keep

@@ -11,10 +11,12 @@ pytestmark = pytest.mark.anyio
 ITEMS = [{'review': 'Fast setup'}, {'review': 'Slow support'}]
 
 
-def not_found() -> ApifyApiError:
+def not_found(actor_id: str) -> ApifyApiError:
+    """Return the error the client raises when it starts an Actor that does not exist."""
     body = {'error': {'type': 'record-not-found', 'message': 'Actor was not found'}}
     response = SimpleNamespace(status_code=404, text='not found', json=lambda: body)
-    return ApifyApiError(response, 1)
+    url = f'https://api.apify.com/v2/acts/{actor_id.replace("/", "~")}/runs'
+    return ApifyApiError(response, 1, method='POST', url=url)
 
 
 def ended(status: str, run_id: str, dataset_id: str) -> SimpleNamespace:
@@ -74,7 +76,7 @@ async def test_run_one_actor_returns_its_items_and_passes_the_input(fake_apify):
     [
         (ended('FAILED', 'r1', 'd1'), {'d1': []}),
         (ended('SUCCEEDED', 'r1', 'd1'), {'d1': []}),
-        (not_found(), {}),
+        (not_found('a/first'), {}),
     ],
     ids=['run-failed', 'empty-dataset', 'api-error'],
 )
@@ -122,7 +124,7 @@ async def test_run_every_actor_fails_raises_with_each_reason(fake_apify):
         {
             'a/first': ended('TIMED-OUT', 'r1', 'd1'),
             'b/second': ended('SUCCEEDED', 'r2', 'd2'),
-            'c/third': not_found(),
+            'c/third': not_found('c/third'),
         },
         {'d1': [], 'd2': []},
     )
@@ -132,7 +134,8 @@ async def test_run_every_actor_fails_raises_with_each_reason(fake_apify):
 
     assert str(raised.value) == (
         'Every Actor failed. a/first: run r1 ended TIMED-OUT with no items; '
-        'b/second: run r2 ended SUCCEEDED with no items; c/third: API error: Actor was not found'
+        'b/second: run r2 ended SUCCEEDED with no items; '
+        'c/third: API error: POST /v2/acts/c~third/runs: Actor was not found'
     )
 
 
